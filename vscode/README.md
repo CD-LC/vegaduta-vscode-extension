@@ -406,7 +406,7 @@ Choose a tool-calling model (`qwen2.5-coder`, `llama3.1`, `mistral-nemo`,
 `devstral`) in `vegaduta.agent.model`, or pull one with your local server.
 
 Still stuck? Open an issue at
-[github.com/punith-naga/vegaduta-vscode-extension/issues](https://github.com/punith-naga/vegaduta-vscode-extension/issues).
+[github.com/cdandlc/vegaduta-vscode-extension/issues](https://github.com/cdandlc/vegaduta-vscode-extension/issues).
 
 ---
 

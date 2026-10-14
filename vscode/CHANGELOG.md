@@ -96,7 +96,7 @@ Nothing yet.
 
 - **The Repository and Issues links pointed at a private repository**, so they
   opened a 404 on the Marketplace and Open VSX pages. They now point at the
-  extension's public source: https://github.com/punith-naga/vegaduta-vscode-extension
+  extension's public source: https://github.com/cdandlc/vegaduta-vscode-extension
 
 ## [0.4.1] - 2026-09-18
 
@@ -387,4 +387,4 @@ Initial release.
 - Settings for environment (staging / production / self-hosted custom),
   completion source, on-device opt-out, and the local server URL.
 
-[Unreleased]: https://github.com/punith-naga/vegaduta-vscode-extension/commits/main
+[Unreleased]: https://github.com/cdandlc/vegaduta-vscode-extension/commits/main

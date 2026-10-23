@@ -10,7 +10,32 @@ packaged as `.vsix` but never published to the Marketplace.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **Connect to a locally running VegaDūta server.** A new `local` environment
+  targets a VegaDūta install on your own machine (compose lite or a dev
+  build, `vegaduta.localApiBase` / `vegaduta.localAuthBase`, defaulting to the
+  compose ports 127.0.0.1:8080 / 127.0.0.1:8180). The chat panel probes that
+  address, and when a VegaDūta core answers it shows a **Connect** button in
+  the banner that switches the environment to `local` and signs in there —
+  no URL typing. The probe reports how the install signs in: a lite install's
+  Keycloak gets the device flow, a **personal install** (accounts in core, no
+  Keycloak) gets an identifier + password sign-in through
+  `/api/auth/local/login`, and when neither answers Connect offers the
+  `vmcp_` API-key path instead of a sign-in that cannot start.
+- **"Your own server" card on the welcome screen.** Advertising the
+  open-source platform: "Run the whole platform on this machine — free and
+  open source" with a Get-it link to the project, which turns into a
+  Connect prompt when a running install is detected.
+
+### Changed
+
+- **The signed-out banner no longer reads like a required sign-in.** The
+  panel works without an account (on-device chat and instant tools), so the
+  banner now says "Ready - no sign-in needed", demotes Sign in to a quiet
+  ghost button, and reserves the primary button for a detected local server.
+  Related copy (composer placeholder, agent picker, quick-start cards) says
+  the same thing: sign-in is optional and only adds hosted team agents.
 
 ## [0.6.0] - 2026-09-22
 

@@ -15,7 +15,11 @@ import { readSettings } from "./settings";
 import { createStatusBar } from "./statusBar";
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
-  const tokens = new TokenManager(context.secrets, () => readSettings().authBase);
+  const tokens = new TokenManager(
+    context.secrets,
+    () => readSettings().authBase,
+    () => readSettings().apiBase
+  );
   await tokens.initialize();
 
   // Private Mode is read from globalState before anything can make a hosted

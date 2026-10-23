@@ -327,8 +327,9 @@ Unless marked, every command works signed out with an on-device engine ready.
 | `vegaduta.agent.maxSteps` | `60` | Most steps one coding task may take. |
 | `vegaduta.agent.autoApproveEdits` | `false` | Apply the agent's edits without asking. |
 | `vegaduta.agent.autoApproveCommands` | `false` | Run the agent's commands without asking. **This lets a model run any command as you.** |
-| `vegaduta.environment` | `production` | Which VegaDūta deployment to sign in to: `production` (vegaduta.ai), `staging`, or `custom`. |
+| `vegaduta.environment` | `production` | Which VegaDūta deployment to sign in to: `production` (vegaduta.ai), `staging`, `custom`, or `local` (a VegaDūta server you run on this machine). |
 | `vegaduta.customApiBase` / `vegaduta.customAuthBase` | *(empty)* | Your self-hosted API and sign-in origins, used when `environment` is `custom`. Both are required; if either is missing VegaDūta warns you and uses staging. |
+| `vegaduta.localApiBase` / `vegaduta.localAuthBase` | `http://127.0.0.1:8080` / `http://127.0.0.1:8180` | The API and Keycloak origins of a VegaDūta install running on this machine (compose lite defaults). Used when `environment` is `local`, and probed for the panel's **Connect** button, which switches to `local` and signs in there — the one loopback address the extension may point at, because it is your own install. |
 
 The `vegaduta.agent.*` settings can only be set in your user settings, not in
 a repository's `.vscode/settings.json`, and the agent stays off in folders you

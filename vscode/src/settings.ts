@@ -3,15 +3,24 @@
 // wherever possible.
 
 import * as vscode from "vscode";
+import { LOCAL_PLATFORM_DEFAULTS } from "../../shared/src/api/localPlatform";
 import { ENVIRONMENTS } from "../../shared/src/api/types";
 
-export type EnvironmentName = "staging" | "production" | "custom";
+export type EnvironmentName = "staging" | "production" | "custom" | "local";
 export type CompletionsProviderSetting = "auto" | "local" | "hosted" | "off";
 
 export interface VegadutaSettings {
   environment: EnvironmentName;
   apiBase: string;
   authBase: string;
+  /** The local install's api base ("local" environment) - also the address
+   * the chat panel probes for the "Connect to this machine" affordance.
+   * Same RULE 0 carve-out as discovery.ts: the user's own install on their
+   * own machine, not a cloud URL, and explicitly opted into. */
+  localApiBase: string;
+  /** Its Keycloak. Null-ish handling is the caller's job: a missing answer
+   * means the device flow cannot run and the API-key path is the fallback. */
+  localAuthBase: string;
   completionsProvider: CompletionsProviderSetting;
   edgeEnabled: boolean;
   /** Origin of the local OpenAI-compatible server, seeded into the webview
@@ -41,9 +50,17 @@ export function readSettings(): VegadutaSettings {
   const cfg = vscode.workspace.getConfiguration("vegaduta");
   const environment = cfg.get<EnvironmentName>("environment", "production");
 
+  const localApiBase =
+    (cfg.get<string>("localApiBase") ?? "").trim().replace(/\/+$/, "") || LOCAL_PLATFORM_DEFAULTS.apiBase;
+  const localAuthBase =
+    (cfg.get<string>("localAuthBase") ?? "").trim().replace(/\/+$/, "") || LOCAL_PLATFORM_DEFAULTS.authBase;
+
   let apiBase: string;
   let authBase: string;
-  if (environment === "custom") {
+  if (environment === "local") {
+    apiBase = localApiBase;
+    authBase = localAuthBase;
+  } else if (environment === "custom") {
     apiBase = (cfg.get<string>("customApiBase") ?? "").trim().replace(/\/$/, "");
     authBase = (cfg.get<string>("customAuthBase") ?? "").trim().replace(/\/$/, "");
     if (!apiBase || !authBase) {
@@ -68,6 +85,8 @@ export function readSettings(): VegadutaSettings {
     environment,
     apiBase,
     authBase,
+    localApiBase,
+    localAuthBase,
     completionsProvider: cfg.get<CompletionsProviderSetting>("completions.provider", "auto"),
     edgeEnabled: cfg.get<boolean>("edge.enabled", true),
     ollamaBaseUrl: (cfg.get<string>("ollama.baseUrl") ?? "").trim(),

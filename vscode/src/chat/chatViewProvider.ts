@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
+import { probeLocalPlatform, type LocalServerInfo } from "../../../shared/src/api/localPlatform";
 import { toSandboxLanguage } from "../../../shared/src/api/sdlc";
 import { TERMINAL_RUN_STATUSES } from "../../../shared/src/api/types";
 import type {
@@ -236,6 +237,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
         break;
       case "auth.signIn":
         await vscode.commands.executeCommand("vegaduta.signIn");
+        break;
+      case "auth.connectLocal":
+        await this.connectLocal();
         break;
       case "auth.signOut":
         await vscode.commands.executeCommand("vegaduta.signOut");
@@ -579,13 +583,68 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
     void this.view?.webview.postMessage(message);
   }
 
+  /** Probes the configured local install address. Loopback refuses fast, so
+   * running this on every init costs ~nothing when nothing is running. */
+  private async probeLocal(): Promise<LocalServerInfo | null> {
+    const { localApiBase, localAuthBase } = this.getSettings();
+    return probeLocalPlatform(localApiBase, localAuthBase);
+  }
+
+  /** auth.connectLocal: switch the environment to the local install the
+   * banner reported, then run its sign-in. The env write goes to user
+   * settings so the choice survives reloads and reads back plainly in
+   * Settings. When the install's Keycloak did not answer, interactive
+   * sign-in cannot start - offer the vmcp_ API-key path instead. */
+  private async connectLocal(): Promise<void> {
+    const settings = this.getSettings();
+    // Always re-probe rather than trusting init's result: the server may
+    // have stopped since the panel opened. Loopback answers in ~0ms.
+    const found = await this.probeLocal();
+    if (!found) {
+      void vscode.window.showInformationMessage(
+        `VegaDuta: nothing answered at ${settings.localApiBase} - the local server may have stopped.`
+      );
+      this.post({ type: "local.changed", localServer: null });
+      return;
+    }
+    const cfg = vscode.workspace.getConfiguration("vegaduta");
+    if (found.apiBase !== settings.localApiBase) {
+      await cfg.update("localApiBase", found.apiBase, vscode.ConfigurationTarget.Global);
+    }
+    if (found.authBase && found.authBase !== settings.localAuthBase) {
+      await cfg.update("localAuthBase", found.authBase, vscode.ConfigurationTarget.Global);
+    }
+    if (settings.environment !== "local") {
+      await cfg.update("environment", "local", vscode.ConfigurationTarget.Global);
+    }
+    if (found.authMode === "local") {
+      // A personal install: accounts live in core, no Keycloak exists.
+      // Identifier + password, the same login its own console posts.
+      await this.tokens.signInLocalAccount(found.apiBase);
+      return;
+    }
+    if (found.authMode !== "keycloak") {
+      const pick = await vscode.window.showInformationMessage(
+        "VegaDuta found on this machine, but no sign-in answered - its Keycloak may still be booting. " +
+          "A scoped vmcp_ API key works without it.",
+        "Paste API key"
+      );
+      if (pick === "Paste API key") {
+        await vscode.commands.executeCommand("vegaduta.pasteApiKey");
+      }
+      return;
+    }
+    await vscode.commands.executeCommand("vegaduta.signIn");
+  }
+
   private async sendInit(): Promise<void> {
     this.initPosted = false;
     const settings = this.getSettings();
     const auth: AuthState = this.tokens.authState();
-    const [lists, capabilities] = await Promise.all([
+    const [lists, capabilities, localServer] = await Promise.all([
       auth.signedIn ? this.api.fetchLists() : Promise.resolve({ agents: [], workflows: [] }),
       hostCapabilities({ authMode: this.tokens.mode() }),
+      this.probeLocal(),
     ]);
     this.post({
       type: "init",
@@ -594,6 +653,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       auth,
       agents: lists.agents,
       workflows: lists.workflows,
+      localServer,
       hostLocalEngine: settings.edgeEnabled,
       // Seed the webview's engine kv from settings BEFORE the engine host
       // starts (the chat app applies these to localStorage first). This is
@@ -627,8 +687,12 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
   async onAuthChanged(): Promise<void> {
     const auth = this.tokens.authState();
     this.post({ type: "auth.changed", auth });
-    const lists = auth.signedIn ? await this.api.fetchLists() : { agents: [], workflows: [] };
+    const [lists, localServer] = await Promise.all([
+      auth.signedIn ? this.api.fetchLists() : Promise.resolve({ agents: [], workflows: [] }),
+      this.probeLocal(),
+    ]);
     this.post({ type: "agents.changed", agents: lists.agents, workflows: lists.workflows });
+    this.post({ type: "local.changed", localServer });
   }
 
   /** Configuration changed. The CSP/apiBase baked into the current webview

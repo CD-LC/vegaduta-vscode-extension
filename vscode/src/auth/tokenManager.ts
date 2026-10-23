@@ -15,6 +15,7 @@ import {
   type DeviceAuthorization,
 } from "../../../shared/src/auth/deviceFlow";
 import { OidcError, refreshTokens } from "../../../shared/src/auth/oidc";
+import { localAuthLogin, localAuthRefresh } from "../../../shared/src/api/localPlatform";
 import type { AuthState } from "../../../shared/src/webview/protocol";
 
 const SECRET_KEY = "vegaduta.auth";
@@ -22,9 +23,15 @@ const SECRET_KEY = "vegaduta.auth";
 type StoredAuth =
   | {
       mode: "jwt";
-      /** Issuer origin the tokens were minted against - a changed
-       * vegaduta.environment invalidates them (different Keycloak). */
+      /** Issuer origin the tokens were minted against: the environment's
+       * Keycloak for a device flow, or the apiBase itself for kind "local"
+       * (a personal install's /api/auth/local session). A changed
+       * environment or local base invalidates them. */
       authBase: string;
+      /** "local" = a personal install's account session; refresh goes to
+       * {apiBase}/api/auth/local/refresh, not a Keycloak token endpoint.
+       * Undefined on tokens stored before this field = keycloak. */
+      kind?: "local";
       accessToken: string;
       refreshToken: string | null;
       expiresAt: number;
@@ -60,7 +67,8 @@ export class TokenManager implements TokenProvider, vscode.Disposable {
 
   constructor(
     private readonly secrets: vscode.SecretStorage,
-    private readonly getAuthBase: () => string
+    private readonly getAuthBase: () => string,
+    private readonly getApiBase: () => string
   ) {}
 
   /** Load persisted auth once at activation. */
@@ -82,10 +90,14 @@ export class TokenManager implements TokenProvider, vscode.Disposable {
     }
   }
 
-  /** JWT auth from a different environment's Keycloak is unusable. */
+  /** JWT auth minted against a different issuer is unusable: the Keycloak
+   * authBase for a device-flow token, the apiBase for a local-accounts one. */
   private currentJwt(): Extract<StoredAuth, { mode: "jwt" }> | null {
-    if (this.stored?.mode === "jwt" && this.stored.authBase === this.getAuthBase()) {
-      return this.stored;
+    if (this.stored?.mode === "jwt") {
+      const issuer = this.stored.kind === "local" ? this.getApiBase() : this.getAuthBase();
+      if (this.stored.authBase === issuer) {
+        return this.stored;
+      }
     }
     return null;
   }
@@ -128,6 +140,35 @@ export class TokenManager implements TokenProvider, vscode.Disposable {
     if (!jwt || !refreshToken) return null;
     // Single-flight: SSE + list calls can 401 concurrently.
     this.refreshInFlight ??= (async () => {
+      if (jwt.kind === "local") {
+        try {
+          const result = await localAuthRefresh(jwt.authBase, refreshToken);
+          if (!result.ok) {
+            if (result.status !== undefined) {
+              // An answered refusal = the session is gone. No answer at all =
+              // the install is down, not signed out - keep the refresh token.
+              this.stored = null;
+              await this.persist();
+              this.changeEmitter.fire();
+            }
+            return null;
+          }
+          const s = result.session;
+          this.stored = {
+            mode: "jwt",
+            kind: "local",
+            authBase: jwt.authBase,
+            accessToken: s.accessToken,
+            refreshToken: s.refreshToken ?? refreshToken,
+            expiresAt: Date.now() + Math.max(0, s.expiresIn - 30) * 1000,
+            username: s.username ?? jwt.username,
+          };
+          await this.persist();
+          return s.accessToken;
+        } finally {
+          this.refreshInFlight = null;
+        }
+      }
       try {
         const tokens = await refreshTokens({
           authBase: jwt.authBase,
@@ -221,6 +262,61 @@ export class TokenManager implements TokenProvider, vscode.Disposable {
       );
       return false;
     }
+  }
+
+  /** Local-accounts sign-in on a personal install (app.auth.mode=local - no
+   * Keycloak exists). Same login the console's own sign-in page posts:
+   * identifier + password on {apiBase}/api/auth/local/login, Bearer session. */
+  async signInLocalAccount(apiBase: string): Promise<boolean> {
+    const identifier = await vscode.window.showInputBox({
+      title: "VegaDūta on this machine",
+      prompt: `Email for your account on ${apiBase}`,
+      ignoreFocusOut: true,
+      validateInput: (input) => (input.trim() ? null : "Enter the account's email"),
+    });
+    if (!identifier) return false;
+    const password = await vscode.window.showInputBox({
+      title: `VegaDūta on this machine - ${identifier.trim()}`,
+      prompt: "Password",
+      password: true,
+      ignoreFocusOut: true,
+      validateInput: (input) => (input ? null : "Enter the password"),
+    });
+    if (!password) return false;
+
+    const result = await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: `VegaDuta: signing in to ${apiBase}…`,
+        cancellable: false,
+      },
+      () => localAuthLogin(apiBase, identifier.trim(), password)
+    );
+    if (!result.ok) {
+      void vscode.window.showErrorMessage(`VegaDuta sign-in failed: ${result.message}`);
+      return false;
+    }
+    const s = result.session;
+    this.stored = {
+      mode: "jwt",
+      kind: "local",
+      authBase: apiBase,
+      accessToken: s.accessToken,
+      refreshToken: s.refreshToken,
+      expiresAt: Date.now() + Math.max(0, s.expiresIn - 30) * 1000,
+      username: s.username,
+    };
+    await this.persist();
+    this.changeEmitter.fire();
+    void vscode.window.showInformationMessage(
+      `VegaDuta: signed in${s.username ? ` as ${s.username}` : ""} to ${apiBase}.`
+    );
+    if (s.passwordChangeRequired) {
+      void vscode.window.showWarningMessage(
+        "VegaDuta: this account still uses its setup password - change it in the console's settings."
+      );
+    }
+    return true;
   }
 
   async signOut(): Promise<void> {

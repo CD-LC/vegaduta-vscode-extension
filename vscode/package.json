@@ -295,15 +295,27 @@
           "enum": [
             "staging",
             "production",
-            "custom"
+            "custom",
+            "local"
           ],
           "default": "production",
           "enumDescriptions": [
             "vegaduta.xyz (stage/QA)",
             "vegaduta.ai (production)",
-            "Self-hosted - set vegaduta.customApiBase and vegaduta.customAuthBase"
+            "Self-hosted - set vegaduta.customApiBase and vegaduta.customAuthBase",
+            "A VegaDuta server you run on this machine (compose lite or a dev build) - uses vegaduta.localApiBase and vegaduta.localAuthBase"
           ],
           "description": "Which VegaDuta deployment to talk to."
+        },
+        "vegaduta.localApiBase": {
+          "type": "string",
+          "default": "http://127.0.0.1:8080",
+          "description": "API origin of a VegaDuta server running on this machine. Used when vegaduta.environment is \"local\", and probed for the chat panel's \"Connect\" affordance. The compose default is http://127.0.0.1:8080 - the one loopback URL this extension may point at, because it is your own install."
+        },
+        "vegaduta.localAuthBase": {
+          "type": "string",
+          "default": "http://127.0.0.1:8180",
+          "description": "Keycloak origin of the local install, for sign-in when vegaduta.environment is \"local\". The compose default is http://127.0.0.1:8180. When it does not answer, the extension offers the vmcp_ API-key path instead of a sign-in that cannot start."
         },
         "vegaduta.customApiBase": {
           "type": "string",

@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: shared - install, typecheck, test, build the webview
+        working-directory: shared
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build:webview
+      - name: vscode - install, typecheck, test, build
+        working-directory: vscode
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
